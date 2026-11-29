@@ -143,7 +143,7 @@ func (r *Router) Generate(ctx context.Context, req GenerateRequest) (GenerateRes
 	if err != nil {
 		return GenerateResponse{}, err
 	}
-	if len(req.Tools) > 0 {
+	if len(req.Tools) > 0 || req.ResponseFormat != nil {
 		compatible := make([]Candidate, 0, len(candidates))
 		for _, candidate := range candidates {
 			if candidate.Provider.Protocol == ProtocolOpenAI {
@@ -151,12 +151,23 @@ func (r *Router) Generate(ctx context.Context, req GenerateRequest) (GenerateRes
 			}
 		}
 		if len(compatible) == 0 {
+			if req.ResponseFormat != nil {
+				return GenerateResponse{}, ErrStructuredOutputUnsupported
+			}
 			return GenerateResponse{}, ErrNativeToolCallingUnsupported
 		}
 		candidates = compatible
 	}
 	if len(candidates) == 0 {
 		return GenerateResponse{}, ErrNoCandidate
+	}
+	if limit := candidates[0].Model.MaxOutputTokens; limit > 0 {
+		if req.MaxTokens > limit {
+			return GenerateResponse{}, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+		}
+		if req.MaxTokens == 0 {
+			req.MaxTokens = limit
+		}
 	}
 	maxAttempts := policy.MaxRetries + 1
 	if maxAttempts > len(candidates) {

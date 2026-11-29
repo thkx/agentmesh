@@ -45,6 +45,16 @@ func (r *Router) Stream(ctx context.Context, req GenerateRequest) (<-chan Stream
 	if err != nil {
 		return nil, err
 	}
+	if len(candidates) > 0 {
+		if limit := candidates[0].Model.MaxOutputTokens; limit > 0 {
+			if req.MaxTokens > limit {
+				return nil, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+			}
+			if req.MaxTokens == 0 {
+				req.MaxTokens = limit
+			}
+		}
+	}
 	compatible := make([]Candidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if candidate.Provider.Protocol == ProtocolOpenAI {
@@ -194,7 +204,10 @@ func (r *Router) Stream(ctx context.Context, req GenerateRequest) (<-chan Stream
 }
 
 func openStream(ctx context.Context, candidate Candidate, req GenerateRequest) (io.ReadCloser, int, error) {
-	messages, _ := normalizeMessages(req.Messages)
+	messages, system := normalizeMessages(req.Messages)
+	if system != "" {
+		messages = append([]map[string]any{{"role": "system", "content": system}}, messages...)
+	}
 	payload := map[string]any{
 		"model":          candidate.UpstreamModel,
 		"messages":       messages,

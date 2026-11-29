@@ -288,7 +288,7 @@ func (s *Service) CreateModel(ctx context.Context, m Model) error {
 		return err
 	}
 	n := nowMS()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ai_models(id,model_key,display_name,enabled,supports_streaming,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, m.ID, m.ModelKey, m.DisplayName, boolInt(m.Enabled), boolInt(m.SupportsStreaming), n, n)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ai_models(id,model_key,display_name,max_output_tokens,enabled,supports_streaming,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, m.ID, m.ModelKey, m.DisplayName, m.MaxOutputTokens, boolInt(m.Enabled), boolInt(m.SupportsStreaming), n, n)
 	if err != nil {
 		return err
 	}
@@ -299,7 +299,7 @@ func (s *Service) CreateModel(ctx context.Context, m Model) error {
 	return err
 }
 func (s *Service) ListModels(ctx context.Context) ([]Model, error) {
-	rows, e := s.db.QueryContext(ctx, `SELECT id,model_key,display_name,enabled,supports_streaming,created_at,updated_at FROM ai_models ORDER BY model_key`)
+	rows, e := s.db.QueryContext(ctx, `SELECT id,model_key,display_name,max_output_tokens,enabled,supports_streaming,created_at,updated_at FROM ai_models ORDER BY model_key`)
 	if e != nil {
 		return nil, e
 	}
@@ -309,7 +309,7 @@ func (s *Service) ListModels(ctx context.Context) ([]Model, error) {
 		var m Model
 		var en, st int
 		var c, u int64
-		if e = rows.Scan(&m.ID, &m.ModelKey, &m.DisplayName, &en, &st, &c, &u); e != nil {
+		if e = rows.Scan(&m.ID, &m.ModelKey, &m.DisplayName, &m.MaxOutputTokens, &en, &st, &c, &u); e != nil {
 			return nil, e
 		}
 		m.Enabled = en == 1
@@ -326,8 +326,8 @@ func (s *Service) GetModelByID(ctx context.Context, id string) (Model, error) {
 	var m Model
 	var enabled, streaming int
 	var created, updated int64
-	err := s.db.QueryRowContext(ctx, `SELECT id,model_key,display_name,enabled,supports_streaming,created_at,updated_at FROM ai_models WHERE id=?`, id).
-		Scan(&m.ID, &m.ModelKey, &m.DisplayName, &enabled, &streaming, &created, &updated)
+	err := s.db.QueryRowContext(ctx, `SELECT id,model_key,display_name,max_output_tokens,enabled,supports_streaming,created_at,updated_at FROM ai_models WHERE id=?`, id).
+		Scan(&m.ID, &m.ModelKey, &m.DisplayName, &m.MaxOutputTokens, &enabled, &streaming, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Model{}, ErrNotFound
 	}
@@ -357,7 +357,7 @@ func (s *Service) UpdateModel(ctx context.Context, m Model) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE ai_models SET display_name=?,enabled=?,supports_streaming=?,updated_at=? WHERE id=?`, m.DisplayName, boolInt(m.Enabled), boolInt(m.SupportsStreaming), nowMS(), m.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE ai_models SET display_name=?,max_output_tokens=?,enabled=?,supports_streaming=?,updated_at=? WHERE id=?`, m.DisplayName, m.MaxOutputTokens, boolInt(m.Enabled), boolInt(m.SupportsStreaming), nowMS(), m.ID)
 	if err != nil {
 		return err
 	}
@@ -439,7 +439,7 @@ func (s *Service) Candidates(ctx context.Context, modelKey string) ([]Candidate,
 	var model Model
 	var en, st int
 	var c, u int64
-	e := s.db.QueryRowContext(ctx, `SELECT id,model_key,display_name,enabled,supports_streaming,created_at,updated_at FROM ai_models WHERE model_key=?`, modelKey).Scan(&model.ID, &model.ModelKey, &model.DisplayName, &en, &st, &c, &u)
+	e := s.db.QueryRowContext(ctx, `SELECT id,model_key,display_name,max_output_tokens,enabled,supports_streaming,created_at,updated_at FROM ai_models WHERE model_key=?`, modelKey).Scan(&model.ID, &model.ModelKey, &model.DisplayName, &model.MaxOutputTokens, &en, &st, &c, &u)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, RoutingPolicy{}, ErrNotFound
 	}

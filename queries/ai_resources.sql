@@ -15,7 +15,7 @@ SELECT id, provider_id, endpoint_id, name, status, priority, weight, max_concurr
 FROM ai_credentials ORDER BY priority, id;
 
 -- name: ListAIModels :many
-SELECT id, model_key, display_name, enabled, supports_streaming, created_at, updated_at
+SELECT id, model_key, display_name, enabled, supports_streaming, created_at, updated_at, max_output_tokens
 FROM ai_models ORDER BY model_key;
 
 -- name: UpsertAICredentialModel :exec

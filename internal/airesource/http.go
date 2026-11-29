@@ -2,6 +2,7 @@ package airesource
 
 import (
 	"crypto/subtle"
+	"errors"
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"strconv"
@@ -379,6 +380,10 @@ func (h *HTTPHandler) chatCompletions(c *gin.Context) {
 	}
 	resp, e := h.router.Generate(c.Request.Context(), req)
 	if e != nil {
+		if errors.Is(e, ErrOutputTokenLimitExceeded) {
+			bad(c, 400, e.Error())
+			return
+		}
 		bad(c, 502, e.Error())
 		return
 	}
@@ -399,6 +404,10 @@ func (h *HTTPHandler) responses(c *gin.Context) {
 	req := GenerateRequest{Model: in.Model, Messages: []Message{{Role: "user", Content: in.Input}}, MaxTokens: in.MaxOutputTokens, Temperature: in.Temperature, Stream: in.Stream}
 	resp, e := h.router.Generate(c.Request.Context(), req)
 	if e != nil {
+		if errors.Is(e, ErrOutputTokenLimitExceeded) {
+			bad(c, 400, e.Error())
+			return
+		}
 		bad(c, 502, e.Error())
 		return
 	}

@@ -187,6 +187,7 @@ type AiModel struct {
 	SupportsStreaming int64  `json:"supports_streaming"`
 	CreatedAt         int64  `json:"created_at"`
 	UpdatedAt         int64  `json:"updated_at"`
+	MaxOutputTokens   int64  `json:"max_output_tokens"`
 }
 
 type AiProvider struct {

@@ -38,7 +38,7 @@ func (r *ModelGatewayRouter) ResolveModel(ctx context.Context, modelID string) (
 	}
 	return provider.Model{
 		ID: m.ID, ProviderID: provider.ID("ai-resource"), Name: m.ModelKey,
-		DisplayName: m.DisplayName, SupportsStreaming: m.SupportsStreaming,
+		DisplayName: m.DisplayName, MaxOutputTokens: m.MaxOutputTokens, SupportsStreaming: m.SupportsStreaming,
 		Enabled: m.Enabled, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}, true, nil
 }
@@ -58,10 +58,7 @@ func (r *ModelGatewayRouter) Stream(ctx context.Context, req modelgateway.Genera
 	if len(req.Tools) > 0 {
 		return nil, modelgateway.ErrNativeToolStreamingUnsupported
 	}
-	messages := make([]Message, 0, len(req.Messages))
-	for _, message := range req.Messages {
-		messages = append(messages, Message{Role: string(message.Role), Content: message.Content})
-	}
+	messages := mapModelGatewayMessages(req.System, req.Messages)
 	source, err := r.router.Stream(ctx, GenerateRequest{
 		Model: req.ProviderModel, Messages: messages,
 		Temperature: req.Temperature, TopP: req.TopP,
@@ -142,21 +139,39 @@ func (r *ModelGatewayRouter) SupportsNativeToolCalling(ctx context.Context, mode
 	return false, nil
 }
 
-func (r *ModelGatewayRouter) Generate(ctx context.Context, req modelgateway.GenerateRequest) (*modelgateway.GenerateResponse, error) {
-	if r == nil || r.router == nil {
-		return nil, errors.New("dynamic model gateway router is not initialized")
+func mapModelGatewayMessages(system string, messages []modelgateway.Message) []Message {
+	out := make([]Message, 0, len(messages)+1)
+	if system != "" {
+		out = append(out, Message{Role: "system", Content: system})
 	}
-	messages := make([]Message, 0, len(req.Messages))
-	for _, message := range req.Messages {
-		item := Message{Role: string(message.Role), Content: message.Content, Name: message.Name, ToolCallID: message.ToolCallID}
+	for _, message := range messages {
+		mapped := Message{
+			Role: string(message.Role), Content: message.Content,
+			Name: message.Name, ToolCallID: message.ToolCallID,
+		}
 		for _, call := range message.ToolCalls {
-			item.ToolCalls = append(item.ToolCalls, ToolCall{
+			mapped.ToolCalls = append(mapped.ToolCalls, ToolCall{
 				ID: call.ID, Type: "function",
 				Function: ToolCallFunction{Name: call.Name, Arguments: string(call.Arguments)},
 			})
 		}
-		messages = append(messages, item)
+		out = append(out, mapped)
 	}
+	return out
+}
+
+func mapResponseFormat(format *modelgateway.ResponseFormat) *ResponseFormat {
+	if format == nil {
+		return nil
+	}
+	return &ResponseFormat{Type: format.Type}
+}
+
+func (r *ModelGatewayRouter) Generate(ctx context.Context, req modelgateway.GenerateRequest) (*modelgateway.GenerateResponse, error) {
+	if r == nil || r.router == nil {
+		return nil, errors.New("dynamic model gateway router is not initialized")
+	}
+	messages := mapModelGatewayMessages(req.System, req.Messages)
 	tools := make([]Tool, 0, len(req.Tools))
 	for _, tool := range req.Tools {
 		tools = append(tools, Tool{Type: "function", Function: ToolFunction{
@@ -167,6 +182,7 @@ func (r *ModelGatewayRouter) Generate(ctx context.Context, req modelgateway.Gene
 		Model: req.ProviderModel, Messages: messages,
 		Temperature: req.Temperature, TopP: req.TopP,
 		MaxTokens: req.MaxOutputTokens, Tools: tools, ToolChoice: req.ToolChoice,
+		ResponseFormat: mapResponseFormat(req.ResponseFormat),
 	})
 	if err != nil {
 		if errors.Is(err, ErrNativeToolCallingUnsupported) {

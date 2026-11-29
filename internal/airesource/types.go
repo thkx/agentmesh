@@ -61,9 +61,12 @@ type Credential struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 type Model struct {
-	ID                string    `json:"id"`
-	ModelKey          string    `json:"model_key"`
-	DisplayName       string    `json:"display_name"`
+	ID          string `json:"id"`
+	ModelKey    string `json:"model_key"`
+	DisplayName string `json:"display_name"`
+	// MaxOutputTokens is the operator-configured output cap. Zero means no
+	// AgentMesh-side cap is configured; upstream limits still apply.
+	MaxOutputTokens   int       `json:"max_output_tokens,omitempty"`
 	Enabled           bool      `json:"enabled"`
 	SupportsStreaming bool      `json:"supports_streaming"`
 	CreatedAt         time.Time `json:"created_at"`
@@ -132,15 +135,20 @@ type ToolCallFunction struct {
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
 }
+type ResponseFormat struct {
+	Type string `json:"type"`
+}
+
 type GenerateRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	Temperature *float64  `json:"temperature,omitempty"`
-	TopP        *float64  `json:"top_p,omitempty"`
-	MaxTokens   int       `json:"max_tokens,omitempty"`
-	Stream      bool      `json:"stream,omitempty"`
-	Tools       []Tool    `json:"tools,omitempty"`
-	ToolChoice  string    `json:"tool_choice,omitempty"`
+	Model          string          `json:"model"`
+	Messages       []Message       `json:"messages"`
+	Temperature    *float64        `json:"temperature,omitempty"`
+	TopP           *float64        `json:"top_p,omitempty"`
+	MaxTokens      int             `json:"max_tokens,omitempty"`
+	ResponseFormat *ResponseFormat `json:"response_format,omitempty"`
+	Stream         bool            `json:"stream,omitempty"`
+	Tools          []Tool          `json:"tools,omitempty"`
+	ToolChoice     string          `json:"tool_choice,omitempty"`
 }
 type GenerateResponse struct {
 	ID      string      `json:"id"`
@@ -172,11 +180,13 @@ type Candidate struct {
 
 var (
 	ErrInvalid                      = errors.New("invalid AI resource")
+	ErrOutputTokenLimitExceeded     = errors.New("requested output tokens exceed AI Resource model limit")
 	ErrNotFound                     = errors.New("AI resource not found")
 	ErrNoCandidate                  = errors.New("no healthy credential is available for model")
 	ErrUnsupportedProtocol          = errors.New("unsupported provider protocol")
 	ErrStreamingUnsupported         = errors.New("streaming is not supported by this gateway adapter")
 	ErrNativeToolCallingUnsupported = errors.New("native tool calling is not supported by this provider protocol")
+	ErrStructuredOutputUnsupported  = errors.New("structured output is not supported by this provider protocol")
 )
 
 func validateID(v string) error {
@@ -242,6 +252,9 @@ func (m Model) Validate() error {
 	}
 	if strings.TrimSpace(m.ModelKey) == "" || strings.TrimSpace(m.DisplayName) == "" {
 		return fmt.Errorf("%w: model_key and display_name are required", ErrInvalid)
+	}
+	if m.MaxOutputTokens < 0 {
+		return fmt.Errorf("%w: max_output_tokens must be non-negative", ErrInvalid)
 	}
 	return nil
 }

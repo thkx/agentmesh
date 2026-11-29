@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thkx/agentmesh/internal/config"
+	"github.com/thkx/agentmesh/internal/modelgateway"
 	"github.com/thkx/agentmesh/internal/platform/cryptography"
 	"github.com/thkx/agentmesh/internal/platform/database"
 )
@@ -83,6 +85,273 @@ func addRouterTestModel(t *testing.T, service *Service, modelID, modelKey string
 		}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("upstream must not be called when request exceeds the configured model limit")
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "limited-model", "limited-model-key", []struct {
+		id           string
+		url          string
+		priority     int
+		credentialID string
+		key          string
+	}{{
+		id: "limited-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "limited-credential", key: "test-secret",
+	}})
+	model, err := service.GetModelByID(context.Background(), "limited-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.MaxOutputTokens = 16
+	if err := service.UpdateModel(context.Background(), model); err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = router.Generate(context.Background(), GenerateRequest{
+		Model: "limited-model-key", MaxTokens: 17,
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if !errors.Is(err, ErrOutputTokenLimitExceeded) {
+		t.Fatalf("expected output limit error, got %v", err)
+	}
+	_, err = router.Stream(context.Background(), GenerateRequest{
+		Model: "limited-model-key", MaxTokens: 17,
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if !errors.Is(err, ErrOutputTokenLimitExceeded) {
+		t.Fatalf("expected streaming output limit error, got %v", err)
+	}
+}
+
+func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
+	var receivedMaxTokens atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			MaxTokens int `json:"max_tokens"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		receivedMaxTokens.Store(int32(payload.MaxTokens))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"limit-default","object":"chat.completion","created":1,"model":"upstream","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "default-limit-model", "default-limit-key", []struct {
+		id           string
+		url          string
+		priority     int
+		credentialID string
+		key          string
+	}{{
+		id: "default-limit-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "default-limit-credential", key: "test-secret",
+	}})
+	model, err := service.GetModelByID(context.Background(), "default-limit-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.MaxOutputTokens = 16
+	if err := service.UpdateModel(context.Background(), model); err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = router.Generate(context.Background(), GenerateRequest{
+		Model:    "default-limit-key",
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := receivedMaxTokens.Load(); got != 16 {
+		t.Fatalf("upstream max_tokens = %d, want configured model cap 16", got)
+	}
+}
+
+func TestModelGatewayRouterPersistsAndResolvesOutputTokenLimit(t *testing.T) {
+	service, _ := newRouterTestEnvironment(t)
+	ctx := context.Background()
+	if err := service.CreateProvider(ctx, Provider{ID: "limit-provider", Name: "Limit provider", Protocol: ProtocolOpenAI, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	model := Model{ID: "limit-model", ModelKey: "limit-model-key", DisplayName: "Limit model", MaxOutputTokens: 2048, Enabled: true}
+	if err := service.CreateModel(ctx, model); err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.GetModelByID(ctx, model.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MaxOutputTokens != 2048 {
+		t.Fatalf("persisted max output tokens = %d, want 2048", got.MaxOutputTokens)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := NewModelGatewayRouter(service, router)
+	resolved, found, err := bridge.ResolveModel(ctx, model.ID)
+	if err != nil || !found {
+		t.Fatalf("ResolveModel() found=%v err=%v", found, err)
+	}
+	if resolved.MaxOutputTokens != 2048 {
+		t.Fatalf("resolved max output tokens = %d, want 2048", resolved.MaxOutputTokens)
+	}
+	model.MaxOutputTokens = 3072
+	if err := service.UpdateModel(ctx, model); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := service.ListModels(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].MaxOutputTokens != 3072 {
+		t.Fatalf("ListModels() did not return updated limit: %+v", listed)
+	}
+}
+
+func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		}
+		if err := json.Unmarshal(payload["messages"], &messages); err != nil {
+			t.Errorf("decode messages: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(messages) == 0 || messages[0].Role != "system" || messages[0].Content != "Follow the evaluator schema exactly." {
+			t.Errorf("system prompt was not forwarded: %+v", messages)
+		}
+		var format map[string]string
+		if err := json.Unmarshal(payload["response_format"], &format); err != nil {
+			t.Errorf("decode response format: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if format["type"] != "json_object" {
+			t.Errorf("response_format.type = %q, want json_object", format["type"])
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"json-mode-response","object":"chat.completion","created":1,"model":"upstream","choices":[{"index":0,"message":{"role":"assistant","content":"{\"ok\":true}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":3,"total_tokens":7}}`))
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "json-model", "json-model-key", []struct {
+		id           string
+		url          string
+		priority     int
+		credentialID string
+		key          string
+	}{{
+		id:           "json-endpoint",
+		url:          server.URL + "/v1",
+		priority:     1,
+		credentialID: "json-credential",
+		key:          "json-secret",
+	}})
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := NewModelGatewayRouter(service, router)
+	response, err := bridge.Generate(context.Background(), modelgateway.GenerateRequest{
+		ModelID: "json-model", ProviderModel: "json-model-key",
+		System:         "Follow the evaluator schema exactly.",
+		Messages:       []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "JSON"}},
+		ResponseFormat: &modelgateway.ResponseFormat{Type: "json_object"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Content != `{"ok":true}` {
+		t.Fatalf("content = %q", response.Content)
+	}
+}
+
+func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode stream request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(payload.Messages) == 0 || payload.Messages[0].Role != "system" || payload.Messages[0].Content != "Keep the system instruction." {
+			t.Errorf("stream system prompt was not forwarded: %+v", payload.Messages)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"stream-system\",\"model\":\"upstream\",\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "stream-system-model", "stream-system-key", []struct {
+		id           string
+		url          string
+		priority     int
+		credentialID string
+		key          string
+	}{{
+		id: "stream-system-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "stream-system-credential", key: "stream-system-secret",
+	}})
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := NewModelGatewayRouter(service, router)
+	events, err := bridge.Stream(context.Background(), modelgateway.GenerateRequest{
+		ModelID: "stream-system-model", ProviderModel: "stream-system-key",
+		System:   "Keep the system instruction.",
+		Messages: []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var completed bool
+	for event := range events {
+		if event.Type == modelgateway.StreamEventError {
+			t.Fatalf("unexpected stream error: %v", event.Error)
+		}
+		if event.Type == modelgateway.StreamEventCompleted {
+			completed = true
+		}
+	}
+	if !completed {
+		t.Fatal("stream did not complete")
 	}
 }
 
