@@ -26,7 +26,6 @@ AGENT_A_ID = "fc156f085fe9298e8d659a8840e01b35"
 AGENT_B_ID = "7e8a3f5d1fe8abd6ad907ab889a978c0"
 
 GLM_MODEL_ID = "p5-live-model-1795097643-ed6879"
-DEEPSEEK_MODEL_ID = "ai-resource-compat-deepseek-v41-flash"
 
 TASK_KEY = "p8-r22-webhook-idempotency-acceptance-system-prompt-20261129"
 TASK_TITLE = "R2.2 Acceptance: Webhook Idempotency Explanation"
