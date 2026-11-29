@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely configure the two R2.2 model output caps through AgentMesh APIs.
+"""Safely configure the R2.2 GLM model and Agent A definition output caps.
 
 Default behavior is read-only. Pass --apply to persist the requested limits.
 The script reads the API token from a local file and never prints it.
@@ -19,6 +19,7 @@ from urllib.parse import quote
 LEGACY_MODEL_ID = "p5-live-model-1795097643-ed6879"
 LEGACY_PROVIDER_ID = "p5-live-1795097643-ed6879"
 LEGACY_MODEL_NAME = "glm-5.3-flash"
+AGENT_A_DEFINITION_ID = "p5-live-agent-1795097643-ed6879"
 
 AI_RESOURCE_MODEL_KEY = "deepseek-v4.1-flash"
 
@@ -68,7 +69,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8080")
     parser.add_argument("--token-file", default="data/api-token")
-    parser.add_argument("--max-output-tokens", type=int, default=2048)
+    parser.add_argument("--max-output-tokens", type=int, default=4096)
     parser.add_argument("--apply", action="store_true", help="persist changes; default is read-only")
     args = parser.parse_args()
 
@@ -95,6 +96,12 @@ def main() -> int:
 
         resource_catalog = request_json(args.base_url, token, "GET", "/api/v1/resources/models")
         dynamic = find_model_by_key(resource_catalog.get("data", []), AI_RESOURCE_MODEL_KEY)
+        definition = request_json(
+            args.base_url, token, "GET",
+            "/api/v1/agent-definitions/" + quote(AGENT_A_DEFINITION_ID, safe=""),
+        )
+        if definition.get("id") != AGENT_A_DEFINITION_ID or definition.get("model_id") != LEGACY_MODEL_ID:
+            raise APIError("Agent A definition identity/model binding does not match the expected GLM definition")
 
         legacy_payload = {
             "id": legacy["id"],
@@ -115,12 +122,17 @@ def main() -> int:
             "enabled": bool(dynamic.get("enabled", False)),
         }
 
-        print("===== MODEL OUTPUT LIMIT PLAN =====")
+        definition_payload = dict(definition)
+        definition_payload["max_output_tokens"] = args.max_output_tokens
+
+        print("===== R2.2 OUTPUT BUDGET PLAN =====")
         print(f"GLM legacy model: {legacy['id']}")
         print(f"  current={legacy.get('max_output_tokens', 0)} target={args.max_output_tokens}")
-        print(f"DeepSeek AI Resource model: {dynamic['id']} (key={dynamic['model_key']})")
-        print(f"  current={dynamic.get('max_output_tokens', 0)} target={args.max_output_tokens}")
-        print("Meaning: operator-configured AgentMesh output cap; not a claim about vendor hard limits.")
+        print(f"Agent A definition: {AGENT_A_DEFINITION_ID}")
+        print(f"  current={definition.get('max_output_tokens', 0)} target={args.max_output_tokens}")
+        print(f"DeepSeek evaluator model: {dynamic['id']} (key={dynamic['model_key']})")
+        print(f"  current={dynamic.get('max_output_tokens', 0)} unchanged (evaluator request cap remains 1024)")
+        print("Meaning: operator-configured AgentMesh caps; not a claim about vendor hard limits.")
 
         if not args.apply:
             print("DRY RUN: no changes made. Re-run with --apply to persist both model limits.")
@@ -133,20 +145,27 @@ def main() -> int:
         )
         request_json(
             args.base_url, token, "PUT",
-            "/api/v1/resources/models/" + quote(dynamic["id"], safe=""),
-            dynamic_payload,
+            "/api/v1/agent-definitions/" + quote(AGENT_A_DEFINITION_ID, safe=""),
+            definition_payload,
         )
 
         verified_catalog = request_json(args.base_url, token, "GET", "/api/v1/models")
         verified_legacy = find_model(verified_catalog.get("data", []), LEGACY_MODEL_ID)
+        verified_definition = request_json(
+            args.base_url, token, "GET",
+            "/api/v1/agent-definitions/" + quote(AGENT_A_DEFINITION_ID, safe=""),
+        )
         verified_resources = request_json(args.base_url, token, "GET", "/api/v1/resources/models")
         verified_dynamic = find_model_by_key(verified_resources.get("data", []), AI_RESOURCE_MODEL_KEY)
         if verified_legacy.get("max_output_tokens") != args.max_output_tokens:
             raise APIError("GLM output limit did not persist as requested")
-        if verified_dynamic.get("max_output_tokens") != args.max_output_tokens:
-            raise APIError("DeepSeek output limit did not persist as requested")
+        if verified_definition.get("max_output_tokens") != args.max_output_tokens:
+            raise APIError("Agent A definition output limit did not persist as requested")
+        if int(verified_dynamic.get("max_output_tokens") or 0) < 1024:
+            raise APIError("DeepSeek evaluator output limit is below its 1024-token request")
 
-        print("APPLY: both model output limits were updated and verified.")
+        print("APPLY: GLM model and Agent A definition limits were updated and verified.")
+        print("DeepSeek evaluator model was left unchanged.")
         return 0
     except APIError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
