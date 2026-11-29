@@ -9,8 +9,9 @@ import (
 )
 
 type outputLimitDynamicRouter struct {
-	model  provider.Model
-	called bool
+	model              provider.Model
+	called             bool
+	requestMaxOutput   int
 }
 
 func (r *outputLimitDynamicRouter) ResolveModel(_ context.Context, _ string) (provider.Model, bool, error) {
@@ -21,8 +22,9 @@ func (r *outputLimitDynamicRouter) Supports(context.Context, string) (bool, erro
 	return true, nil
 }
 
-func (r *outputLimitDynamicRouter) Generate(context.Context, GenerateRequest) (*GenerateResponse, error) {
+func (r *outputLimitDynamicRouter) Generate(_ context.Context, req GenerateRequest) (*GenerateResponse, error) {
 	r.called = true
+	r.requestMaxOutput = req.MaxOutputTokens
 	return &GenerateResponse{Content: "ok"}, nil
 }
 
@@ -78,5 +80,32 @@ func TestGatewayAllowsDynamicModelRequestWithinConfiguredOutputLimit(t *testing.
 	}
 	if !dynamic.called {
 		t.Fatal("dynamic provider was not called")
+	}
+}
+
+func TestGatewayAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
+	resolver, err := NewStaticResolver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway, err := NewGateway(NewRegistry(), resolver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dynamic := &outputLimitDynamicRouter{model: provider.Model{
+		ID: "dynamic-model-id", ProviderID: "ai-resource", Name: "dynamic-model",
+		MaxOutputTokens: 2048, Enabled: true,
+	}}
+	gateway.SetDynamicRouter(dynamic)
+
+	req := GenerateRequest{
+		ModelID: "dynamic-model-id",
+		Messages: []Message{{Role: RoleUser, Content: "hello"}},
+	}
+	if _, err := gateway.Generate(context.Background(), req); err != nil {
+		t.Fatalf("request with unspecified output tokens should use model cap: %v", err)
+	}
+	if !dynamic.called || dynamic.requestMaxOutput != 2048 {
+		t.Fatalf("model output cap was not applied: called=%v max_output_tokens=%d", dynamic.called, dynamic.requestMaxOutput)
 	}
 }
