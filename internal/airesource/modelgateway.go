@@ -38,7 +38,7 @@ func (r *ModelGatewayRouter) ResolveModel(ctx context.Context, modelID string) (
 	}
 	return provider.Model{
 		ID: m.ID, ProviderID: provider.ID("ai-resource"), Name: m.ModelKey,
-		DisplayName: m.DisplayName, SupportsStreaming: m.SupportsStreaming,
+		DisplayName: m.DisplayName, MaxOutputTokens: m.MaxOutputTokens, SupportsStreaming: m.SupportsStreaming,
 		Enabled: m.Enabled, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}, true, nil
 }
