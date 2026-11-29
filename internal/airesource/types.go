@@ -64,6 +64,8 @@ type Model struct {
 	ID                string    `json:"id"`
 	ModelKey          string    `json:"model_key"`
 	DisplayName       string    `json:"display_name"`
+	// MaxOutputTokens is the operator-configured output cap. Zero means no
+	// AgentMesh-side cap is configured; upstream limits still apply.
 	MaxOutputTokens   int       `json:"max_output_tokens,omitempty"`
 	Enabled           bool      `json:"enabled"`
 	SupportsStreaming bool      `json:"supports_streaming"`
@@ -178,6 +180,7 @@ type Candidate struct {
 
 var (
 	ErrInvalid                      = errors.New("invalid AI resource")
+	ErrOutputTokenLimitExceeded    = errors.New("requested output tokens exceed AI Resource model limit")
 	ErrNotFound                     = errors.New("AI resource not found")
 	ErrNoCandidate                  = errors.New("no healthy credential is available for model")
 	ErrUnsupportedProtocol          = errors.New("unsupported provider protocol")
