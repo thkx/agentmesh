@@ -58,10 +58,7 @@ func (r *ModelGatewayRouter) Stream(ctx context.Context, req modelgateway.Genera
 	if len(req.Tools) > 0 {
 		return nil, modelgateway.ErrNativeToolStreamingUnsupported
 	}
-	messages := make([]Message, 0, len(req.Messages))
-	for _, message := range req.Messages {
-		messages = append(messages, Message{Role: string(message.Role), Content: message.Content})
-	}
+	messages := mapModelGatewayMessages(req.System, req.Messages)
 	source, err := r.router.Stream(ctx, GenerateRequest{
 		Model: req.ProviderModel, Messages: messages,
 		Temperature: req.Temperature, TopP: req.TopP,
@@ -142,6 +139,20 @@ func (r *ModelGatewayRouter) SupportsNativeToolCalling(ctx context.Context, mode
 	return false, nil
 }
 
+func mapModelGatewayMessages(system string, messages []modelgateway.Message) []Message {
+	out := make([]Message, 0, len(messages)+1)
+	if system != "" {
+		out = append(out, Message{Role: "system", Content: system})
+	}
+	for _, message := range messages {
+		out = append(out, Message{
+			Role: string(message.Role), Content: message.Content,
+			Name: message.Name, ToolCallID: message.ToolCallID,
+		})
+	}
+	return out
+}
+
 func mapResponseFormat(format *modelgateway.ResponseFormat) *ResponseFormat {
 	if format == nil {
 		return nil
@@ -153,16 +164,17 @@ func (r *ModelGatewayRouter) Generate(ctx context.Context, req modelgateway.Gene
 	if r == nil || r.router == nil {
 		return nil, errors.New("dynamic model gateway router is not initialized")
 	}
-	messages := make([]Message, 0, len(req.Messages))
-	for _, message := range req.Messages {
-		item := Message{Role: string(message.Role), Content: message.Content, Name: message.Name, ToolCallID: message.ToolCallID}
+	messages := mapModelGatewayMessages(req.System, req.Messages)
+	for i, message := range req.Messages {
+		if len(message.ToolCalls) == 0 {
+			continue
+		}
 		for _, call := range message.ToolCalls {
-			item.ToolCalls = append(item.ToolCalls, ToolCall{
+			messages[i].ToolCalls = append(messages[i].ToolCalls, ToolCall{
 				ID: call.ID, Type: "function",
 				Function: ToolCallFunction{Name: call.Name, Arguments: string(call.Arguments)},
 			})
 		}
-		messages = append(messages, item)
 	}
 	tools := make([]Tool, 0, len(req.Tools))
 	for _, tool := range req.Tools {
