@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely configure the R2.2 GLM output, runtime, route, and endpoint budgets.
+"""Safely configure the R2.2 GLM output, runtime, and route budgets.
 
 Default behavior is read-only. Pass --apply to persist the requested limits.
 The script reads the API token from a local file and never prints it.
@@ -73,7 +73,6 @@ def main() -> int:
     parser.add_argument("--token-file", default="data/api-token")
     parser.add_argument("--max-output-tokens", type=int, default=4096)
     parser.add_argument("--timeout-seconds", type=int, default=600, help="Agent A per-task runtime timeout (1-3600 seconds)")
-    parser.add_argument("--endpoint-timeout-ms", type=int, default=120000, help="GLM CTAIGW endpoint HTTP timeout (30000-600000 ms)")
     parser.add_argument("--max-route-retries", type=int, default=0, help="GLM credential failovers per request (0-5)")
     parser.add_argument("--apply", action="store_true", help="persist changes; default is read-only")
     args = parser.parse_args()
@@ -82,8 +81,6 @@ def main() -> int:
         parser.error("--max-output-tokens must be positive")
     if not 1 <= args.timeout_seconds <= 3600:
         parser.error("--timeout-seconds must be between 1 and 3600")
-    if not 30000 <= args.endpoint_timeout_ms <= 600000:
-        parser.error("--endpoint-timeout-ms must be between 30000 and 600000")
     if not 0 <= args.max_route_retries <= 5:
         parser.error("--max-route-retries must be between 0 and 5")
 
@@ -150,14 +147,14 @@ def main() -> int:
         print(f"GLM AI Resource model: {glm_resource['id']} (key={glm_resource['model_key']})")
         print(f"  routing max_retries current={glm_policy.get('max_retries')} target={args.max_route_retries}")
         print(f"CTAIGW endpoint: {glm_endpoint['id']}")
-        print(f"  timeout_ms current={glm_endpoint.get('timeout_ms')} target={args.endpoint_timeout_ms}")
+        print(f"  timeout_ms={glm_endpoint.get('timeout_ms')} (shared CTAIGW endpoint; unchanged for GLM and DeepSeek)")
         print(f"DeepSeek evaluator model: {deepseek['id']} (key={deepseek['model_key']})")
         print(f"  current={deepseek.get('max_output_tokens', 0)} unchanged (evaluator request cap remains 1024)")
         print("GLM route uses one credential per request; Runtime retries remain separately bounded.")
         print("Meaning: operator-configured AgentMesh caps; not a claim about vendor hard limits.")
 
         if not args.apply:
-            print("DRY RUN: no changes made. Re-run with --apply to persist GLM model, Agent A, route policy, and endpoint limits.")
+            print("DRY RUN: no changes made. Re-run with --apply to persist GLM model, Agent A, and GLM route policy.")
             return 0
 
         request_json(
@@ -177,14 +174,6 @@ def main() -> int:
             "/api/v1/resources/policies/" + quote(glm_resource["id"], safe=""),
             policy_payload,
         )
-        endpoint_payload = dict(glm_endpoint)
-        endpoint_payload["timeout_ms"] = args.endpoint_timeout_ms
-        request_json(
-            args.base_url, token, "PUT",
-            "/api/v1/resources/endpoints/" + quote(GLM_ENDPOINT_ID, safe=""),
-            endpoint_payload,
-        )
-
         verified_catalog = request_json(args.base_url, token, "GET", "/api/v1/models")
         verified_legacy = find_model(verified_catalog.get("data", []), LEGACY_MODEL_ID)
         verified_definition = request_json(
@@ -195,8 +184,6 @@ def main() -> int:
         verified_deepseek = find_model_by_key(verified_resources.get("data", []), AI_RESOURCE_DEEPSEEK_MODEL_KEY)
         verified_policies = request_json(args.base_url, token, "GET", "/api/v1/resources/policies").get("data", [])
         verified_glm_policy = next((item for item in verified_policies if item.get("model_id") == glm_resource["id"]), None)
-        verified_endpoints = request_json(args.base_url, token, "GET", "/api/v1/resources/endpoints").get("data", [])
-        verified_glm_endpoint = next((item for item in verified_endpoints if item.get("id") == GLM_ENDPOINT_ID), None)
         if verified_legacy.get("max_output_tokens") != args.max_output_tokens:
             raise APIError("GLM output limit did not persist as requested")
         if verified_definition.get("max_output_tokens") != args.max_output_tokens:
@@ -207,11 +194,8 @@ def main() -> int:
             raise APIError("DeepSeek evaluator output limit is below its 1024-token request")
         if verified_glm_policy is None or int(verified_glm_policy.get("max_retries", -1)) != args.max_route_retries:
             raise APIError("GLM routing max_retries did not persist as requested")
-        if verified_glm_endpoint is None or int(verified_glm_endpoint.get("timeout_ms", 0)) != args.endpoint_timeout_ms:
-            raise APIError("GLM endpoint timeout did not persist as requested")
-
-        print("APPLY: GLM output cap, Agent A runtime limits, GLM route policy, and CTAIGW endpoint timeout were updated and verified.")
-        print("DeepSeek evaluator model and routing policy were left unchanged.")
+        print("APPLY: GLM output cap, Agent A runtime limits, and GLM route policy were updated and verified.")
+        print("Shared CTAIGW endpoint timeout, DeepSeek model, and DeepSeek routing policy were left unchanged.")
         return 0
     except APIError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
