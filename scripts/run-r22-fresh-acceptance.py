@@ -77,6 +77,12 @@ def find_one(items, item_id, label):
         raise APIError(f"expected exactly one {label} with id {item_id}; found {len(matches)}")
     return matches[0]
 
+def find_model_by_key(items, model_key, label):
+    matches = [item for item in items if item.get("model_key") == model_key]
+    if len(matches) != 1:
+        raise APIError(f"expected exactly one {label} with model_key {model_key}; found {len(matches)}")
+    return matches[0]
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -108,9 +114,7 @@ def main() -> int:
             raise APIError("GLM model output cap is below 2048; run configure-r22-model-output-limits.py --apply")
 
         resources = request_json(args.base_url, token, "GET", "/api/v1/resources/models").get("data", [])
-        deepseek = find_one(resources, DEEPSEEK_MODEL_ID, "DeepSeek AI Resource model")
-        if deepseek.get("model_key") != "deepseek-v4.1-flash":
-            raise APIError("DeepSeek AI Resource model identity does not match the expected reviewer")
+        deepseek = find_model_by_key(resources, "deepseek-v4.1-flash", "DeepSeek AI Resource model")
         if int(deepseek.get("max_output_tokens") or 0) < 1024:
             raise APIError("DeepSeek model output cap is below the evaluator's 1024-token request")
 
