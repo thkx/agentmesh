@@ -87,6 +87,48 @@ func addRouterTestModel(t *testing.T, service *Service, modelID, modelKey string
 	}
 }
 
+func TestModelGatewayRouterPersistsAndResolvesOutputTokenLimit(t *testing.T) {
+	service, _ := newRouterTestEnvironment(t)
+	ctx := context.Background()
+	if err := service.CreateProvider(ctx, Provider{ID: "limit-provider", Name: "Limit provider", Protocol: ProtocolOpenAI, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	model := Model{ID: "limit-model", ModelKey: "limit-model-key", DisplayName: "Limit model", MaxOutputTokens: 2048, Enabled: true}
+	if err := service.CreateModel(ctx, model); err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.GetModelByID(ctx, model.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.MaxOutputTokens != 2048 {
+		t.Fatalf("persisted max output tokens = %d, want 2048", got.MaxOutputTokens)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := NewModelGatewayRouter(service, router)
+	resolved, found, err := bridge.ResolveModel(ctx, model.ID)
+	if err != nil || !found {
+		t.Fatalf("ResolveModel() found=%v err=%v", found, err)
+	}
+	if resolved.MaxOutputTokens != 2048 {
+		t.Fatalf("resolved max output tokens = %d, want 2048", resolved.MaxOutputTokens)
+	}
+	model.MaxOutputTokens = 3072
+	if err := service.UpdateModel(ctx, model); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := service.ListModels(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].MaxOutputTokens != 3072 {
+		t.Fatalf("ListModels() did not return updated limit: %+v", listed)
+	}
+}
+
 func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload map[string]json.RawMessage
