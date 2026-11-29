@@ -478,11 +478,16 @@ func (g *Gateway) resolve(ctx context.Context, req GenerateRequest) (provider.Mo
 	if !model.Enabled {
 		return provider.Model{}, nil, GenerateRequest{}, fmt.Errorf("%w: %s", provider.ErrModelDisabled, model.ID)
 	}
-	if model.MaxOutputTokens > 0 && req.MaxOutputTokens > model.MaxOutputTokens {
-		return provider.Model{}, nil, GenerateRequest{}, fmt.Errorf(
-			"%w: requested=%d allowed=%d model=%s",
-			ErrOutputTokenLimitExceeded, req.MaxOutputTokens, model.MaxOutputTokens, model.ID,
-		)
+	if model.MaxOutputTokens > 0 {
+		if req.MaxOutputTokens > model.MaxOutputTokens {
+			return provider.Model{}, nil, GenerateRequest{}, fmt.Errorf(
+				"%w: requested=%d allowed=%d model=%s",
+				ErrOutputTokenLimitExceeded, req.MaxOutputTokens, model.MaxOutputTokens, model.ID,
+			)
+		}
+		if req.MaxOutputTokens == 0 {
+			req.MaxOutputTokens = model.MaxOutputTokens
+		}
 	}
 
 	resolvedReq := req
