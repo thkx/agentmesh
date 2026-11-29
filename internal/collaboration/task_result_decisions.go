@@ -12,27 +12,27 @@ import (
 // TaskResultAssessment is a durable decision about a completed child execution.
 // It deliberately remains separate from the Runtime lifecycle status.
 type TaskResultAssessment struct {
-	ID               string          `json:"id"`
-	ResultID         string          `json:"result_id"`
-	WorkspaceID      string          `json:"workspace_id"`
-	TaskID           string          `json:"task_id"`
-	AssignmentID     string          `json:"assignment_id"`
-	RecipientAgentID string          `json:"recipient_agent_id"`
-	Outcome          string          `json:"outcome"`
-	Reason           string          `json:"reason"`
-	Confidence       float64         `json:"confidence"`
-	Evidence         json.RawMessage `json:"evidence"`
-	CreatedAt        time.Time       `json:"created_at"`
-	ReviewerID       string          `json:"reviewer_id,omitempty"`
-	DecisionNote     string          `json:"decision_note,omitempty"`
-	ReviewedAt       *time.Time      `json:"reviewed_at,omitempty"`
-	ReviewMethod     string          `json:"review_method,omitempty"`
-	ReviewerModelID  string          `json:"reviewer_model_id,omitempty"`
-	ReviewerProviderID string        `json:"reviewer_provider_id,omitempty"`
-	ModelResponseID  string          `json:"model_response_id,omitempty"`
-	ModelInvoked     bool            `json:"model_invoked"`
-	InputTokens      int64           `json:"input_tokens,omitempty"`
-	OutputTokens     int64           `json:"output_tokens,omitempty"`
+	ID                 string          `json:"id"`
+	ResultID           string          `json:"result_id"`
+	WorkspaceID        string          `json:"workspace_id"`
+	TaskID             string          `json:"task_id"`
+	AssignmentID       string          `json:"assignment_id"`
+	RecipientAgentID   string          `json:"recipient_agent_id"`
+	Outcome            string          `json:"outcome"`
+	Reason             string          `json:"reason"`
+	Confidence         float64         `json:"confidence"`
+	Evidence           json.RawMessage `json:"evidence"`
+	CreatedAt          time.Time       `json:"created_at"`
+	ReviewerID         string          `json:"reviewer_id,omitempty"`
+	DecisionNote       string          `json:"decision_note,omitempty"`
+	ReviewedAt         *time.Time      `json:"reviewed_at,omitempty"`
+	ReviewMethod       string          `json:"review_method,omitempty"`
+	ReviewerModelID    string          `json:"reviewer_model_id,omitempty"`
+	ReviewerProviderID string          `json:"reviewer_provider_id,omitempty"`
+	ModelResponseID    string          `json:"model_response_id,omitempty"`
+	ModelInvoked       bool            `json:"model_invoked"`
+	InputTokens        int64           `json:"input_tokens,omitempty"`
+	OutputTokens       int64           `json:"output_tokens,omitempty"`
 }
 
 // TaskResultEvaluator is the seam for deterministic policy or model-backed review.
