@@ -5,6 +5,13 @@ import (
 	"testing"
 )
 
+func TestModelRejectsNegativeOutputTokenLimit(t *testing.T) {
+	model := Model{ID: "model", ModelKey: "model-key", DisplayName: "Model", MaxOutputTokens: -1}
+	if err := model.Validate(); err == nil {
+		t.Fatal("expected negative max_output_tokens to be rejected")
+	}
+}
+
 func TestUpstreamErrorDoesNotExposeResponseBody(t *testing.T) {
 	err := (&upstreamError{Status: 401, Message: "invalid key secret-value"}).Error()
 	if strings.Contains(err, "secret-value") {
