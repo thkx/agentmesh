@@ -14,7 +14,6 @@ import re
 import sqlite3
 import sys
 from pathlib import Path
-from typing import Iterable
 
 DEFAULT_MODEL_ID = "p5-live-model-1795097643-ed6879"
 DEFAULT_MODEL_NAME = "glm-5.3-flash"
