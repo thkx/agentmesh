@@ -22,6 +22,7 @@ sql:
       - "internal/platform/database/migrations/000018_ai_resource_pool.up.sql"
       - "internal/platform/database/migrations/000019_agent_runtime_and_tools.up.sql"
       - "internal/platform/database/migrations/000020_context_and_workflow_authoring.up.sql"
+      - "internal/platform/database/migrations/000053_ai_model_output_token_limit.up.sql"
     queries: "queries"
     gen:
       go:
