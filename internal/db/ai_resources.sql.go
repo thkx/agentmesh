@@ -173,7 +173,7 @@ func (q *Queries) ListAIHealth(ctx context.Context) ([]ListAIHealthRow, error) {
 }
 
 const listAIModels = `-- name: ListAIModels :many
-SELECT id, model_key, display_name, enabled, supports_streaming, created_at, updated_at
+SELECT id, model_key, display_name, max_output_tokens, enabled, supports_streaming, created_at, updated_at
 FROM ai_models ORDER BY model_key
 `
 
@@ -190,6 +190,7 @@ func (q *Queries) ListAIModels(ctx context.Context) ([]AiModel, error) {
 			&i.ID,
 			&i.ModelKey,
 			&i.DisplayName,
+			&i.MaxOutputTokens,
 			&i.Enabled,
 			&i.SupportsStreaming,
 			&i.CreatedAt,
