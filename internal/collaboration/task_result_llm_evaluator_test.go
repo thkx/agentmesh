@@ -3,6 +3,7 @@ package collaboration_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/thkx/agentmesh/internal/collaboration"
@@ -64,6 +65,9 @@ func TestLLMTaskResultEvaluatorRequiresGroundedEvidence(t *testing.T) {
 	}
 	if model.request.ResponseFormat == nil || model.request.ResponseFormat.Type != "json_object" {
 		t.Fatalf("expected JSON response format, got %+v", model.request.ResponseFormat)
+	}
+	if !strings.Contains(model.request.System, "Use exactly four keys: outcome") {
+		t.Fatalf("evaluator system schema instructions missing from request: %q", model.request.System)
 	}
 }
 
