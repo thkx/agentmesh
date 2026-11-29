@@ -29,21 +29,20 @@ GLM_MODEL_ID = "p5-live-model-1795097643-ed6879"
 DEEPSEEK_MODEL_ID = "ai-resource-compat-deepseek-v41-flash"
 AGENT_A_DEFINITION_ID = "p5-live-agent-1795097643-ed6879"
 
-TASK_KEY = "p8-r22-webhook-idempotency-acceptance-4096-timeout600-v3-20261129"
-TASK_TITLE = "R2.2 Acceptance v3: Complete Webhook Idempotency Explanation"
+TASK_KEY = "p8-r22-webhook-idempotency-acceptance-route120-timeout600-v4-20261129"
+TASK_TITLE = "R2.2 Acceptance v4: Complete Webhook Idempotency Explanation"
 TASK_DESCRIPTION = """Explain webhook delivery idempotency for a production Go HTTP API service.
 
-Produce a complete, self-contained engineering explanation. Address every numbered acceptance criterion below in its own clearly labeled section. Do not stop after the early sections; reserve enough output budget to finish all six sections and the final checklist. Target roughly 1,800-2,200 words, but prioritize completeness and correctness over length.
+Write a complete, concise engineering explanation of approximately 900-1,200 words. Address all six criteria below with clearly labeled sections. Completeness and correctness matter more than length. Avoid repeating the same concept across sections.
 
-Acceptance criteria:
-1. Explain why webhook providers may deliver the same event more than once, including lost responses, timeouts, retries, and concurrent deliveries.
-2. Explain how to select, scope, validate, and persist an idempotency key. Include a database schema or SQL example using a unique/primary-key constraint, and explain why SELECT-then-INSERT is unsafe.
-3. Explain transaction boundaries for database-local side effects and external side effects. Analyze crashes before commit, after commit but before HTTP response, and between an external side effect and recording success. Explain leases/recovery and the outbox/inbox pattern where appropriate.
-4. Explain concurrent duplicate handling, retry policy, HTTP response codes, and retention/TTL trade-offs. Include behavior for succeeded, processing/in-flight, failed, and stale claims.
-5. Explicitly distinguish idempotent processing from exactly-once delivery. Explain the practical guarantee and its limits across distributed systems.
-6. Include one concise end-to-end Go HTTP handler/processing example (or clearly executable-quality pseudocode) and identify at least five common implementation mistakes.
+1. Duplicate causes: explain lost responses, timeouts, provider retries, and concurrent deliveries.
+2. Idempotency keys: explain key selection, tenant/event scoping, validation, persistence, and a SQL schema with a UNIQUE or PRIMARY KEY constraint. Explain why SELECT-then-INSERT is race-prone.
+3. Transactions and side effects: explain database-local atomicity, crash-before-commit, commit-before-response, and external side-effect failure windows. Cover leases/recovery and outbox/inbox where appropriate.
+4. Concurrency and retries: explain succeeded, processing/in-flight, failed, and stale claims; safe retry behavior; HTTP response choices; and retention/TTL trade-offs.
+5. Delivery guarantees: distinguish idempotent processing from exactly-once delivery and state the practical distributed-systems guarantee and its limits.
+6. Go implementation: provide one compact handler/processing example or executable-quality pseudocode and identify at least five common mistakes.
 
-Finish with a short checklist that maps all six criteria to the sections you completed. Do not claim to have executed tests or inspected a real service. Do not omit sections to save space. This is an explanation task, not a request to modify source code."""
+End with a short checklist mapping criteria 1-6 to the sections. Do not claim to have executed tests or inspected a real service. Do not omit any criterion. This is an explanation task, not a request to modify source code."""
 
 
 class APIError(RuntimeError):
@@ -130,6 +129,16 @@ def main() -> int:
         if int(deepseek.get("max_output_tokens") or 0) < 1024:
             raise APIError("DeepSeek model output cap is below the evaluator's 1024-token request")
 
+        glm_resource = find_model_by_key(resources, "glm-5.3-flash", "GLM AI Resource model")
+        policies = request_json(args.base_url, token, "GET", "/api/v1/resources/policies").get("data", [])
+        glm_policy = next((item for item in policies if item.get("model_id") == glm_resource["id"]), None)
+        if glm_policy is None or int(glm_policy.get("max_retries", -1)) != 0:
+            raise APIError("GLM route policy must have max_retries=0; run configure-r22-model-output-limits.py --apply")
+        endpoints = request_json(args.base_url, token, "GET", "/api/v1/resources/endpoints").get("data", [])
+        glm_endpoint = next((item for item in endpoints if item.get("id") == "ctaigw-primary"), None)
+        if glm_endpoint is None or int(glm_endpoint.get("timeout_ms", 0)) < 120000:
+            raise APIError("CTAIGW GLM endpoint timeout must be at least 120000ms; run configure-r22-model-output-limits.py --apply")
+
         workspace = request_json(
             args.base_url, token, "GET", "/api/v1/collaboration/workspaces/" + quote(WORKSPACE_ID, safe="")
         )
@@ -162,9 +171,10 @@ def main() -> int:
         print(f"Workspace: {WORKSPACE_ID} (hybrid)")
         print(f"Agent A: {AGENT_A_ID} (GLM model cap={glm.get('max_output_tokens')}, definition cap={definition.get('max_output_tokens')}, timeout={definition.get('timeout_seconds')}s)")
         print(f"Agent B: {AGENT_B_ID} (DeepSeek cap={deepseek.get('max_output_tokens')})")
+        print(f"GLM route: max_retries={glm_policy.get('max_retries')}, CTAIGW timeout={glm_endpoint.get('timeout_ms')}ms")
         print(f"Task idempotency key: {TASK_KEY}")
         print("The exhausted historical Assignment will not be retried.")
-        print("Agent A budget is 4096; runtime timeout is at least 600s; evaluator request budget remains 1024.")
+        print("Agent A output cap is 4096; runtime timeout is at least 600s; GLM route uses one credential per request with a 120s endpoint timeout; evaluator request budget remains 1024.")
         print("The acceptance Task uses a new idempotency key.")
         if not args.execute:
             print("DRY RUN: no Task or Assignment created. Re-run with --execute to start a fresh acceptance.")
@@ -244,8 +254,10 @@ def main() -> int:
                     "/api/v1/collaboration/tasks/" + quote(task_id, safe=""),
                 )
                 last_task_status = task_state.get("status", last_task_status)
-                if last_task_status in ("failed", "cancelled"):
+                if last_task_status in ("failed", "blocked", "cancelled"):
                     print(f"Task entered terminal status: {last_task_status}", file=sys.stderr)
+                    print(f"Task ID: {task_id}")
+                    print(f"Assignment ID: {assignment_id}")
                     return 4
             except APIError:
                 pass
