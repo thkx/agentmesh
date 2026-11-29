@@ -381,7 +381,7 @@ func (h *CatalogHandler) listModels(c *gin.Context) {
 			}
 			out = append(out, modelAPIResponse{
 				ID: m.ID, ProviderID: "ai-resource", Name: m.ModelKey,
-				DisplayName: m.DisplayName, SupportsStreaming: m.SupportsStreaming,
+				DisplayName: m.DisplayName, MaxOutputTokens: m.MaxOutputTokens, SupportsStreaming: m.SupportsStreaming,
 				Enabled: m.Enabled, Status: status, CreatedAt: m.CreatedAt,
 				UpdatedAt: m.UpdatedAt, Source: "ai_resource", ModelKey: m.ModelKey,
 			})
@@ -404,7 +404,7 @@ func (h *CatalogHandler) getModel(c *gin.Context) {
 			if dynamic.Enabled {
 				status = "enabled"
 			}
-			c.JSON(200, modelAPIResponse{ID: dynamic.ID, ProviderID: "ai-resource", Name: dynamic.ModelKey, DisplayName: dynamic.DisplayName, SupportsStreaming: dynamic.SupportsStreaming, Enabled: dynamic.Enabled, Status: status, CreatedAt: dynamic.CreatedAt, UpdatedAt: dynamic.UpdatedAt, Source: "ai_resource", ModelKey: dynamic.ModelKey})
+			c.JSON(200, modelAPIResponse{ID: dynamic.ID, ProviderID: "ai-resource", Name: dynamic.ModelKey, DisplayName: dynamic.DisplayName, MaxOutputTokens: dynamic.MaxOutputTokens, SupportsStreaming: dynamic.SupportsStreaming, Enabled: dynamic.Enabled, Status: status, CreatedAt: dynamic.CreatedAt, UpdatedAt: dynamic.UpdatedAt, Source: "ai_resource", ModelKey: dynamic.ModelKey})
 			return
 		}
 		if !errors.Is(err, airesource.ErrNotFound) {
