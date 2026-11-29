@@ -136,8 +136,8 @@ def main() -> int:
             raise APIError("GLM route policy must have max_retries=0; run configure-r22-model-output-limits.py --apply")
         endpoints = request_json(args.base_url, token, "GET", "/api/v1/resources/endpoints").get("data", [])
         glm_endpoint = next((item for item in endpoints if item.get("id") == "ctaigw-primary"), None)
-        if glm_endpoint is None or int(glm_endpoint.get("timeout_ms", 0)) < 120000:
-            raise APIError("CTAIGW GLM endpoint timeout must be at least 120000ms; run configure-r22-model-output-limits.py --apply")
+        if glm_endpoint is None or int(glm_endpoint.get("timeout_ms", 0)) != 60000:
+            raise APIError("Shared CTAIGW endpoint timeout is expected to remain at 60000ms; investigate before acceptance")
 
         workspace = request_json(
             args.base_url, token, "GET", "/api/v1/collaboration/workspaces/" + quote(WORKSPACE_ID, safe="")
@@ -174,7 +174,7 @@ def main() -> int:
         print(f"GLM route: max_retries={glm_policy.get('max_retries')}, CTAIGW timeout={glm_endpoint.get('timeout_ms')}ms")
         print(f"Task idempotency key: {TASK_KEY}")
         print("The exhausted historical Assignment will not be retried.")
-        print("Agent A output cap is 4096; runtime timeout is at least 600s; GLM route uses one credential per request with a 120s endpoint timeout; evaluator request budget remains 1024.")
+        print("Agent A output cap is 4096; runtime timeout is at least 600s; GLM route uses one credential per request; shared CTAIGW endpoint remains at 60s; evaluator request budget remains 1024.")
         print("The acceptance Task uses a new idempotency key.")
         if not args.execute:
             print("DRY RUN: no Task or Assignment created. Re-run with --execute to start a fresh acceptance.")
