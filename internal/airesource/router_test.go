@@ -176,6 +176,18 @@ func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		var messages []struct {
+			Role string `json:"role"`
+			Content string `json:"content"`
+		}
+		if err := json.Unmarshal(payload["messages"], &messages); err != nil {
+			t.Errorf("decode messages: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(messages) == 0 || messages[0].Role != "system" || messages[0].Content != "Follow the evaluator schema exactly." {
+			t.Errorf("system prompt was not forwarded: %+v", messages)
+		}
 		var format map[string]string
 		if err := json.Unmarshal(payload["response_format"], &format); err != nil {
 			t.Errorf("decode response format: %v", err)
@@ -211,7 +223,8 @@ func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 	bridge := NewModelGatewayRouter(service, router)
 	response, err := bridge.Generate(context.Background(), modelgateway.GenerateRequest{
 		ModelID: "json-model", ProviderModel: "json-model-key",
-		Messages:       []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "JSON"}},
+		System: "Follow the evaluator schema exactly.",
+		Messages: []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "JSON"}},
 		ResponseFormat: &modelgateway.ResponseFormat{Type: "json_object"},
 	})
 	if err != nil {
@@ -219,6 +232,67 @@ func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 	}
 	if response.Content != `{"ok":true}` {
 		t.Fatalf("content = %q", response.Content)
+	}
+}
+
+func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			Messages []struct {
+				Role string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode stream request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(payload.Messages) == 0 || payload.Messages[0].Role != "system" || payload.Messages[0].Content != "Keep the system instruction." {
+			t.Errorf("stream system prompt was not forwarded: %+v", payload.Messages)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\\"id\\":\\"stream-system\\",\\"model\\":\\"upstream\\",\\"choices\\":[{\\"delta\\":{\\"content\\":\\"ok\\"}}]}\\n\\n"))
+		_, _ = w.Write([]byte("data: {\\"choices\\":[{\\"delta\\":{},\\"finish_reason\\":\\"stop\\"}]}\\n\\n"))
+		_, _ = w.Write([]byte("data: [DONE]\\n\\n"))
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "stream-system-model", "stream-system-key", []struct {
+		id string
+		url string
+		priority int
+		credentialID string
+		key string
+	}{{
+		id: "stream-system-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "stream-system-credential", key: "stream-system-secret",
+	}})
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := NewModelGatewayRouter(service, router)
+	events, err := bridge.Stream(context.Background(), modelgateway.GenerateRequest{
+		ModelID: "stream-system-model", ProviderModel: "stream-system-key",
+		System: "Keep the system instruction.",
+		Messages: []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var completed bool
+	for event := range events {
+		if event.Type == modelgateway.StreamEventError {
+			t.Fatalf("unexpected stream error: %v", event.Error)
+		}
+		if event.Type == modelgateway.StreamEventCompleted {
+			completed = true
+		}
+	}
+	if !completed {
+		t.Fatal("stream did not complete")
 	}
 }
 
