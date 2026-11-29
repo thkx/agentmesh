@@ -145,10 +145,17 @@ func mapModelGatewayMessages(system string, messages []modelgateway.Message) []M
 		out = append(out, Message{Role: "system", Content: system})
 	}
 	for _, message := range messages {
-		out = append(out, Message{
+		mapped := Message{
 			Role: string(message.Role), Content: message.Content,
 			Name: message.Name, ToolCallID: message.ToolCallID,
-		})
+		}
+		for _, call := range message.ToolCalls {
+			mapped.ToolCalls = append(mapped.ToolCalls, ToolCall{
+				ID: call.ID, Type: "function",
+				Function: ToolCallFunction{Name: call.Name, Arguments: string(call.Arguments)},
+			})
+		}
+		out = append(out, mapped)
 	}
 	return out
 }
@@ -165,17 +172,6 @@ func (r *ModelGatewayRouter) Generate(ctx context.Context, req modelgateway.Gene
 		return nil, errors.New("dynamic model gateway router is not initialized")
 	}
 	messages := mapModelGatewayMessages(req.System, req.Messages)
-	for i, message := range req.Messages {
-		if len(message.ToolCalls) == 0 {
-			continue
-		}
-		for _, call := range message.ToolCalls {
-			messages[i].ToolCalls = append(messages[i].ToolCalls, ToolCall{
-				ID: call.ID, Type: "function",
-				Function: ToolCallFunction{Name: call.Name, Arguments: string(call.Arguments)},
-			})
-		}
-	}
 	tools := make([]Tool, 0, len(req.Tools))
 	for _, tool := range req.Tools {
 		tools = append(tools, Tool{Type: "function", Function: ToolFunction{
