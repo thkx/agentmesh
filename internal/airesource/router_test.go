@@ -134,7 +134,7 @@ func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
 }
 
 func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
-	var receivedMaxTokens int
+	var receivedMaxTokens atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			MaxTokens int `json:"max_tokens"`
@@ -144,7 +144,7 @@ func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		receivedMaxTokens = payload.MaxTokens
+		receivedMaxTokens.Store(int32(payload.MaxTokens))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"limit-default","object":"chat.completion","created":1,"model":"upstream","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
 	}))
@@ -180,8 +180,8 @@ func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if receivedMaxTokens != 16 {
-		t.Fatalf("upstream max_tokens = %d, want configured model cap 16", receivedMaxTokens)
+	if got := receivedMaxTokens.Load(); got != 16 {
+		t.Fatalf("upstream max_tokens = %d, want configured model cap 16", got)
 	}
 }
 
