@@ -20,7 +20,6 @@ LEGACY_MODEL_ID = "p5-live-model-1795097643-ed6879"
 LEGACY_PROVIDER_ID = "p5-live-1795097643-ed6879"
 LEGACY_MODEL_NAME = "glm-5.3-flash"
 
-AI_RESOURCE_MODEL_ID = "ai-resource-compat-deepseek-v41-flash"
 AI_RESOURCE_MODEL_KEY = "deepseek-v4.1-flash"
 
 
