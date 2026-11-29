@@ -199,7 +199,10 @@ func (r *Router) Stream(ctx context.Context, req GenerateRequest) (<-chan Stream
 }
 
 func openStream(ctx context.Context, candidate Candidate, req GenerateRequest) (io.ReadCloser, int, error) {
-	messages, _ := normalizeMessages(req.Messages)
+	messages, system := normalizeMessages(req.Messages)
+	if system != "" {
+		messages = append([]map[string]any{{"role": "system", "content": system}}, messages...)
+	}
 	payload := map[string]any{
 		"model":          candidate.UpstreamModel,
 		"messages":       messages,
