@@ -29,8 +29,8 @@ GLM_MODEL_ID = "p5-live-model-1795097643-ed6879"
 DEEPSEEK_MODEL_ID = "ai-resource-compat-deepseek-v41-flash"
 AGENT_A_DEFINITION_ID = "p5-live-agent-1795097643-ed6879"
 
-TASK_KEY = "p8-r22-webhook-idempotency-acceptance-4096-v2-20261129"
-TASK_TITLE = "R2.2 Acceptance v2: Complete Webhook Idempotency Explanation"
+TASK_KEY = "p8-r22-webhook-idempotency-acceptance-4096-timeout600-v3-20261129"
+TASK_TITLE = "R2.2 Acceptance v3: Complete Webhook Idempotency Explanation"
 TASK_DESCRIPTION = """Explain webhook delivery idempotency for a production Go HTTP API service.
 
 Produce a complete, self-contained engineering explanation. Address every numbered acceptance criterion below in its own clearly labeled section. Do not stop after the early sections; reserve enough output budget to finish all six sections and the final checklist. Target roughly 1,800-2,200 words, but prioritize completeness and correctness over length.
@@ -122,6 +122,8 @@ def main() -> int:
         )
         if definition.get("model_id") != GLM_MODEL_ID or int(definition.get("max_output_tokens") or 0) < 4096:
             raise APIError("Agent A definition must be bound to the expected GLM model with max_output_tokens >= 4096")
+        if int(definition.get("timeout_seconds") or 0) < 600:
+            raise APIError("Agent A definition timeout is below 600 seconds; run configure-r22-model-output-limits.py --apply")
 
         resources = request_json(args.base_url, token, "GET", "/api/v1/resources/models").get("data", [])
         deepseek = find_model_by_key(resources, "deepseek-v4.1-flash", "DeepSeek AI Resource model")
@@ -158,11 +160,11 @@ def main() -> int:
 
         print("===== R2.2 ACCEPTANCE PREFLIGHT =====")
         print(f"Workspace: {WORKSPACE_ID} (hybrid)")
-        print(f"Agent A: {AGENT_A_ID} (GLM model cap={glm.get('max_output_tokens')}, definition cap={definition.get('max_output_tokens')})")
+        print(f"Agent A: {AGENT_A_ID} (GLM model cap={glm.get('max_output_tokens')}, definition cap={definition.get('max_output_tokens')}, timeout={definition.get('timeout_seconds')}s)")
         print(f"Agent B: {AGENT_B_ID} (DeepSeek cap={deepseek.get('max_output_tokens')})")
         print(f"Task idempotency key: {TASK_KEY}")
         print("The exhausted historical Assignment will not be retried.")
-        print("Agent A budget is 4096; evaluator request budget remains 1024.")
+        print("Agent A budget is 4096; runtime timeout is at least 600s; evaluator request budget remains 1024.")
         print("The acceptance Task uses a new idempotency key.")
         if not args.execute:
             print("DRY RUN: no Task or Assignment created. Re-run with --execute to start a fresh acceptance.")
