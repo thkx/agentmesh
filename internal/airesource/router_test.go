@@ -124,6 +124,13 @@ func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
 	if !errors.Is(err, ErrOutputTokenLimitExceeded) {
 		t.Fatalf("expected output limit error, got %v", err)
 	}
+	_, err = router.Stream(context.Background(), GenerateRequest{
+		Model: "limited-model-key", MaxTokens: 17,
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if !errors.Is(err, ErrOutputTokenLimitExceeded) {
+		t.Fatalf("expected streaming output limit error, got %v", err)
+	}
 }
 
 func TestModelGatewayRouterPersistsAndResolvesOutputTokenLimit(t *testing.T) {
