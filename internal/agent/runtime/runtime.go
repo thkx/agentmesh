@@ -311,6 +311,10 @@ func (r *Runtime) Run(ctx context.Context, task dom.Task) (result dom.Result, er
 			err = errors.New("model returned nil response")
 			return
 		}
+		if resp.FinishReason == modelgateway.FinishReasonLength {
+			err = fmt.Errorf("model output truncated: finish_reason=length (max_output_tokens=%d)", task.MaxOutputTokens)
+			return
+		}
 		messages = append(messages, modelgateway.Message{Role: modelgateway.RoleAssistant, Content: resp.Content, ToolCalls: append([]modelgateway.ToolCall(nil), resp.ToolCalls...)})
 		if e := persistSnapshot(); e != nil {
 			err = e
