@@ -3,8 +3,8 @@ package airesource
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -96,11 +96,11 @@ func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
 
 	service, _ := newRouterTestEnvironment(t)
 	addRouterTestModel(t, service, "limited-model", "limited-model-key", []struct {
-		id string
-		url string
-		priority int
+		id           string
+		url          string
+		priority     int
 		credentialID string
-		key string
+		key          string
 	}{{
 		id: "limited-endpoint", url: server.URL + "/v1", priority: 1,
 		credentialID: "limited-credential", key: "test-secret",
@@ -152,11 +152,11 @@ func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
 
 	service, _ := newRouterTestEnvironment(t)
 	addRouterTestModel(t, service, "default-limit-model", "default-limit-key", []struct {
-		id string
-		url string
-		priority int
+		id           string
+		url          string
+		priority     int
 		credentialID string
-		key string
+		key          string
 	}{{
 		id: "default-limit-endpoint", url: server.URL + "/v1", priority: 1,
 		credentialID: "default-limit-credential", key: "test-secret",
@@ -174,7 +174,7 @@ func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = router.Generate(context.Background(), GenerateRequest{
-		Model: "default-limit-key",
+		Model:    "default-limit-key",
 		Messages: []Message{{Role: "user", Content: "hello"}},
 	})
 	if err != nil {
@@ -236,7 +236,7 @@ func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 			return
 		}
 		var messages []struct {
-			Role string `json:"role"`
+			Role    string `json:"role"`
 			Content string `json:"content"`
 		}
 		if err := json.Unmarshal(payload["messages"], &messages); err != nil {
@@ -282,8 +282,8 @@ func TestModelGatewayRouterForwardsJSONResponseFormat(t *testing.T) {
 	bridge := NewModelGatewayRouter(service, router)
 	response, err := bridge.Generate(context.Background(), modelgateway.GenerateRequest{
 		ModelID: "json-model", ProviderModel: "json-model-key",
-		System: "Follow the evaluator schema exactly.",
-		Messages: []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "JSON"}},
+		System:         "Follow the evaluator schema exactly.",
+		Messages:       []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "JSON"}},
 		ResponseFormat: &modelgateway.ResponseFormat{Type: "json_object"},
 	})
 	if err != nil {
@@ -298,7 +298,7 @@ func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			Messages []struct {
-				Role string `json:"role"`
+				Role    string `json:"role"`
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
@@ -319,11 +319,11 @@ func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
 
 	service, _ := newRouterTestEnvironment(t)
 	addRouterTestModel(t, service, "stream-system-model", "stream-system-key", []struct {
-		id string
-		url string
-		priority int
+		id           string
+		url          string
+		priority     int
 		credentialID string
-		key string
+		key          string
 	}{{
 		id: "stream-system-endpoint", url: server.URL + "/v1", priority: 1,
 		credentialID: "stream-system-credential", key: "stream-system-secret",
@@ -335,7 +335,7 @@ func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
 	bridge := NewModelGatewayRouter(service, router)
 	events, err := bridge.Stream(context.Background(), modelgateway.GenerateRequest{
 		ModelID: "stream-system-model", ProviderModel: "stream-system-key",
-		System: "Keep the system instruction.",
+		System:   "Keep the system instruction.",
 		Messages: []modelgateway.Message{{Role: modelgateway.RoleUser, Content: "hello"}},
 	})
 	if err != nil {
