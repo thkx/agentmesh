@@ -183,11 +183,11 @@ type AiModel struct {
 	ID                string `json:"id"`
 	ModelKey          string `json:"model_key"`
 	DisplayName       string `json:"display_name"`
-	MaxOutputTokens   int64  `json:"max_output_tokens"`
 	Enabled           int64  `json:"enabled"`
 	SupportsStreaming int64  `json:"supports_streaming"`
 	CreatedAt         int64  `json:"created_at"`
 	UpdatedAt         int64  `json:"updated_at"`
+	MaxOutputTokens   int64  `json:"max_output_tokens"`
 }
 
 type AiProvider struct {
