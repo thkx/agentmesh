@@ -116,7 +116,7 @@ type truncatedFakeModel struct{}
 
 func (truncatedFakeModel) Generate(_ context.Context, _ modelgateway.GenerateRequest) (*modelgateway.GenerateResponse, error) {
 	return &modelgateway.GenerateResponse{
-		Content: "partial answer",
+		Content:      "partial answer",
 		FinishReason: modelgateway.FinishReasonLength,
 	}, nil
 }
