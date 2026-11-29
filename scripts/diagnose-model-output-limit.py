@@ -28,7 +28,7 @@ SAFE_COLUMNS = {
     "completion_tokens", "cached_tokens", "reasoning_tokens",
 }
 SENSITIVE_NAME = re.compile(
-    r"(key|secret|password|token|credential|authorization|prompt|content|"
+    r"(api.?key|secret|password|credential|authorization|access.?token|refresh.?token|prompt|content|"
     r"request|response|payload|body|headers|config_json|metadata_json)",
     re.I,
 )
