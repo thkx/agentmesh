@@ -161,8 +161,13 @@ func (r *Router) Generate(ctx context.Context, req GenerateRequest) (GenerateRes
 	if len(candidates) == 0 {
 		return GenerateResponse{}, ErrNoCandidate
 	}
-	if limit := candidates[0].Model.MaxOutputTokens; limit > 0 && req.MaxTokens > limit {
-		return GenerateResponse{}, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+	if limit := candidates[0].Model.MaxOutputTokens; limit > 0 {
+		if req.MaxTokens > limit {
+			return GenerateResponse{}, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+		}
+		if req.MaxTokens == 0 {
+			req.MaxTokens = limit
+		}
 	}
 	maxAttempts := policy.MaxRetries + 1
 	if maxAttempts > len(candidates) {
