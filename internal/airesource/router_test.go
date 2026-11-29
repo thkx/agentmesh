@@ -133,6 +133,58 @@ func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
 	}
 }
 
+func TestRouterAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
+	var receivedMaxTokens int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct {
+			MaxTokens int `json:"max_tokens"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("decode request: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		receivedMaxTokens = payload.MaxTokens
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"limit-default","object":"chat.completion","created":1,"model":"upstream","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "default-limit-model", "default-limit-key", []struct {
+		id string
+		url string
+		priority int
+		credentialID string
+		key string
+	}{{
+		id: "default-limit-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "default-limit-credential", key: "test-secret",
+	}})
+	model, err := service.GetModelByID(context.Background(), "default-limit-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.MaxOutputTokens = 16
+	if err := service.UpdateModel(context.Background(), model); err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = router.Generate(context.Background(), GenerateRequest{
+		Model: "default-limit-key",
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if receivedMaxTokens != 16 {
+		t.Fatalf("upstream max_tokens = %d, want configured model cap 16", receivedMaxTokens)
+	}
+}
+
 func TestModelGatewayRouterPersistsAndResolvesOutputTokenLimit(t *testing.T) {
 	service, _ := newRouterTestEnvironment(t)
 	ctx := context.Background()
