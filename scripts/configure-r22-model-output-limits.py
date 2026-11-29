@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely configure the R2.2 GLM model and Agent A definition output caps.
+"""Safely configure the R2.2 GLM output cap and Agent A execution timeout.
 
 Default behavior is read-only. Pass --apply to persist the requested limits.
 The script reads the API token from a local file and never prints it.
@@ -70,11 +70,14 @@ def main() -> int:
     parser.add_argument("--base-url", default="http://127.0.0.1:8080")
     parser.add_argument("--token-file", default="data/api-token")
     parser.add_argument("--max-output-tokens", type=int, default=4096)
+    parser.add_argument("--timeout-seconds", type=int, default=600, help="Agent A per-task runtime timeout (1-3600 seconds)")
     parser.add_argument("--apply", action="store_true", help="persist changes; default is read-only")
     args = parser.parse_args()
 
     if args.max_output_tokens <= 0:
         parser.error("--max-output-tokens must be positive")
+    if not 1 <= args.timeout_seconds <= 3600:
+        parser.error("--timeout-seconds must be between 1 and 3600")
 
     token_path = Path(args.token_file)
     try:
@@ -115,12 +118,14 @@ def main() -> int:
         }
         definition_payload = dict(definition)
         definition_payload["max_output_tokens"] = args.max_output_tokens
+        definition_payload["timeout_seconds"] = args.timeout_seconds
 
         print("===== R2.2 OUTPUT BUDGET PLAN =====")
         print(f"GLM legacy model: {legacy['id']}")
         print(f"  current={legacy.get('max_output_tokens', 0)} target={args.max_output_tokens}")
         print(f"Agent A definition: {AGENT_A_DEFINITION_ID}")
-        print(f"  current={definition.get('max_output_tokens', 0)} target={args.max_output_tokens}")
+        print(f"  output_tokens current={definition.get('max_output_tokens', 0)} target={args.max_output_tokens}")
+        print(f"  timeout_seconds current={definition.get('timeout_seconds', 0)} target={args.timeout_seconds}")
         print(f"DeepSeek evaluator model: {dynamic['id']} (key={dynamic['model_key']})")
         print(f"  current={dynamic.get('max_output_tokens', 0)} unchanged (evaluator request cap remains 1024)")
         print("Meaning: operator-configured AgentMesh caps; not a claim about vendor hard limits.")
@@ -152,10 +157,12 @@ def main() -> int:
             raise APIError("GLM output limit did not persist as requested")
         if verified_definition.get("max_output_tokens") != args.max_output_tokens:
             raise APIError("Agent A definition output limit did not persist as requested")
+        if verified_definition.get("timeout_seconds") != args.timeout_seconds:
+            raise APIError("Agent A definition timeout did not persist as requested")
         if int(verified_dynamic.get("max_output_tokens") or 0) < 1024:
             raise APIError("DeepSeek evaluator output limit is below its 1024-token request")
 
-        print("APPLY: GLM model and Agent A definition limits were updated and verified.")
+        print("APPLY: GLM output cap and Agent A definition output/timeout limits were updated and verified.")
         print("DeepSeek evaluator model was left unchanged.")
         return 0
     except APIError as exc:
