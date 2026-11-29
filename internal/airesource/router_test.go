@@ -252,9 +252,9 @@ func TestModelGatewayRouterStreamForwardsSystemPrompt(t *testing.T) {
 			t.Errorf("stream system prompt was not forwarded: %+v", payload.Messages)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = w.Write([]byte("data: {\\"id\\":\\"stream-system\\",\\"model\\":\\"upstream\\",\\"choices\\":[{\\"delta\\":{\\"content\\":\\"ok\\"}}]}\\n\\n"))
-		_, _ = w.Write([]byte("data: {\\"choices\\":[{\\"delta\\":{},\\"finish_reason\\":\\"stop\\"}]}\\n\\n"))
-		_, _ = w.Write([]byte("data: [DONE]\\n\\n"))
+		_, _ = w.Write([]byte("data: {\"id\":\"stream-system\",\"model\":\"upstream\",\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	}))
 	defer server.Close()
 
