@@ -26,7 +26,9 @@ type Model struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name,omitempty"`
 
-	ContextWindow   int `json:"context_window,omitempty"`
+	ContextWindow int `json:"context_window,omitempty"`
+	// MaxOutputTokens is the operator-configured output cap. Zero means no
+	// AgentMesh-side cap is configured; upstream limits still apply.
 	MaxOutputTokens int `json:"max_output_tokens,omitempty"`
 
 	SupportsStreaming bool `json:"supports_streaming"`
