@@ -124,7 +124,7 @@ type modelInput struct {
 	Name              string `json:"name"`
 	DisplayName       string `json:"display_name"`
 	ContextWindow     int    `json:"context_window"`
-	MaxOutputTokens   int    `json:"max_output_tokens"`
+	MaxOutputTokens   *int   `json:"max_output_tokens"`
 	SupportsStreaming bool   `json:"supports_streaming"`
 	Enabled           *bool  `json:"enabled"`
 }
@@ -425,7 +425,11 @@ func (h *CatalogHandler) createModel(c *gin.Context) {
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	m := provider.Model{ID: in.ID, ProviderID: provider.ID(in.ProviderID), Name: in.Name, DisplayName: in.DisplayName, ContextWindow: in.ContextWindow, MaxOutputTokens: in.MaxOutputTokens, SupportsStreaming: in.SupportsStreaming, Enabled: enabled}
+	maxOutputTokens := 0
+	if in.MaxOutputTokens != nil {
+		maxOutputTokens = *in.MaxOutputTokens
+	}
+	m := provider.Model{ID: in.ID, ProviderID: provider.ID(in.ProviderID), Name: in.Name, DisplayName: in.DisplayName, ContextWindow: in.ContextWindow, MaxOutputTokens: maxOutputTokens, SupportsStreaming: in.SupportsStreaming, Enabled: enabled}
 	if _, err := h.providers.Get(m.ProviderID); err != nil {
 		apiError(c, 400, "provider_not_found", "Referenced provider does not exist")
 		return
@@ -457,7 +461,7 @@ func (h *CatalogHandler) updateModel(c *gin.Context) {
 		apiError(c, 400, "immutable_model_id", "Model ID cannot be changed")
 		return
 	}
-	m := provider.Model{ID: id, ProviderID: old.ProviderID, Name: in.Name, DisplayName: in.DisplayName, ContextWindow: in.ContextWindow, MaxOutputTokens: in.MaxOutputTokens, SupportsStreaming: in.SupportsStreaming, Enabled: old.Enabled, CreatedAt: old.CreatedAt}
+	m := provider.Model{ID: id, ProviderID: old.ProviderID, Name: in.Name, DisplayName: in.DisplayName, ContextWindow: in.ContextWindow, MaxOutputTokens: old.MaxOutputTokens, SupportsStreaming: in.SupportsStreaming, Enabled: old.Enabled, CreatedAt: old.CreatedAt}
 	if in.ProviderID != "" {
 		m.ProviderID = provider.ID(in.ProviderID)
 	}
@@ -473,8 +477,8 @@ func (h *CatalogHandler) updateModel(c *gin.Context) {
 	if m.ContextWindow == 0 {
 		m.ContextWindow = old.ContextWindow
 	}
-	if m.MaxOutputTokens == 0 {
-		m.MaxOutputTokens = old.MaxOutputTokens
+	if in.MaxOutputTokens != nil {
+		m.MaxOutputTokens = *in.MaxOutputTokens
 	}
 	if _, err := h.providers.Get(m.ProviderID); err != nil {
 		apiError(c, 400, "provider_not_found", "Referenced provider does not exist")
