@@ -9,9 +9,9 @@ import (
 )
 
 type outputLimitDynamicRouter struct {
-	model              provider.Model
-	called             bool
-	requestMaxOutput   int
+	model            provider.Model
+	called           bool
+	requestMaxOutput int
 }
 
 func (r *outputLimitDynamicRouter) ResolveModel(_ context.Context, _ string) (provider.Model, bool, error) {
@@ -99,7 +99,7 @@ func TestGatewayAppliesConfiguredOutputLimitWhenRequestOmitsIt(t *testing.T) {
 	gateway.SetDynamicRouter(dynamic)
 
 	req := GenerateRequest{
-		ModelID: "dynamic-model-id",
+		ModelID:  "dynamic-model-id",
 		Messages: []Message{{Role: RoleUser, Content: "hello"}},
 	}
 	if _, err := gateway.Generate(context.Background(), req); err != nil {
