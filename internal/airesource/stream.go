@@ -46,8 +46,13 @@ func (r *Router) Stream(ctx context.Context, req GenerateRequest) (<-chan Stream
 		return nil, err
 	}
 	if len(candidates) > 0 {
-		if limit := candidates[0].Model.MaxOutputTokens; limit > 0 && req.MaxTokens > limit {
-			return nil, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+		if limit := candidates[0].Model.MaxOutputTokens; limit > 0 {
+			if req.MaxTokens > limit {
+				return nil, fmt.Errorf("%w: requested=%d allowed=%d model=%s", ErrOutputTokenLimitExceeded, req.MaxTokens, limit, candidates[0].Model.ID)
+			}
+			if req.MaxTokens == 0 {
+				req.MaxTokens = limit
+			}
 		}
 	}
 	compatible := make([]Candidate, 0, len(candidates))
