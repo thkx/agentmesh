@@ -64,6 +64,7 @@ type Model struct {
 	ID                string    `json:"id"`
 	ModelKey          string    `json:"model_key"`
 	DisplayName       string    `json:"display_name"`
+	MaxOutputTokens   int       `json:"max_output_tokens,omitempty"`
 	Enabled           bool      `json:"enabled"`
 	SupportsStreaming bool      `json:"supports_streaming"`
 	CreatedAt         time.Time `json:"created_at"`
@@ -248,6 +249,9 @@ func (m Model) Validate() error {
 	}
 	if strings.TrimSpace(m.ModelKey) == "" || strings.TrimSpace(m.DisplayName) == "" {
 		return fmt.Errorf("%w: model_key and display_name are required", ErrInvalid)
+	}
+	if m.MaxOutputTokens < 0 {
+		return fmt.Errorf("%w: max_output_tokens must be non-negative", ErrInvalid)
 	}
 	return nil
 }
