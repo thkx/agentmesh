@@ -113,15 +113,6 @@ def main() -> int:
             "supports_streaming": bool(legacy.get("supports_streaming", False)),
             "enabled": bool(legacy.get("enabled", False)),
         }
-        dynamic_payload = {
-            "id": dynamic["id"],
-            "model_key": dynamic["model_key"],
-            "display_name": dynamic.get("display_name", ""),
-            "max_output_tokens": args.max_output_tokens,
-            "supports_streaming": bool(dynamic.get("supports_streaming", False)),
-            "enabled": bool(dynamic.get("enabled", False)),
-        }
-
         definition_payload = dict(definition)
         definition_payload["max_output_tokens"] = args.max_output_tokens
 
@@ -135,7 +126,7 @@ def main() -> int:
         print("Meaning: operator-configured AgentMesh caps; not a claim about vendor hard limits.")
 
         if not args.apply:
-            print("DRY RUN: no changes made. Re-run with --apply to persist both model limits.")
+            print("DRY RUN: no changes made. Re-run with --apply to persist the GLM model and Agent A definition limits.")
             return 0
 
         request_json(
