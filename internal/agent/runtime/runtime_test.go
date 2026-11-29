@@ -7,6 +7,7 @@ import (
 	agentstate "github.com/thkx/agentmesh/internal/agent/state"
 	"github.com/thkx/agentmesh/internal/workspace"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,42 @@ func TestRuntimeAcceptsPlainTextFinalResponse(t *testing.T) {
 	if got.Status != dom.StatusSucceeded || got.Content != answer || got.ToolCalls != 0 {
 		t.Fatalf("unexpected plain-text result: %+v", got)
 	}
+}
+
+func TestRuntimeRejectsTruncatedModelOutput(t *testing.T) {
+	reg := tools.NewRegistry()
+	engine := tools.NewEngine(reg, allowRead{}, nil)
+	wm, err := workspace.NewManager(filepath.Join(t.TempDir(), "workspaces"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = wm.Create(context.Background(), "ws-1"); err != nil {
+		t.Fatal(err)
+	}
+	model := truncatedFakeModel{}
+	rt, err := New(model, engine, wm, Config{DefaultMaxSteps: 2, DefaultMaxToolCalls: 2, MaxContextChars: 1000, MaxConcurrent: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := rt.Run(context.Background(), dom.Task{
+		ID: "truncated-output", ModelID: "model-1", WorkspaceID: "ws-1",
+		Prompt: "produce a complete answer", MaxOutputTokens: 4096,
+	})
+	if err == nil || !strings.Contains(err.Error(), "finish_reason=length") {
+		t.Fatalf("expected explicit truncation error, got %v", err)
+	}
+	if got.Status != dom.StatusFailed {
+		t.Fatalf("truncated output must not be marked succeeded: %+v", got)
+	}
+}
+
+type truncatedFakeModel struct{}
+
+func (truncatedFakeModel) Generate(_ context.Context, _ modelgateway.GenerateRequest) (*modelgateway.GenerateResponse, error) {
+	return &modelgateway.GenerateResponse{
+		Content: "partial answer",
+		FinishReason: modelgateway.FinishReasonLength,
+	}, nil
 }
 
 func TestRuntimeRejectsMalformedControlJSON(t *testing.T) {
