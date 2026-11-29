@@ -153,6 +153,8 @@ def main() -> int:
         )
         if not binding_a.get("enabled") or not binding_b.get("enabled"):
             raise APIError("Agent A and Agent B runtime bindings must both be enabled")
+        if binding_a.get("definition_id") != AGENT_A_DEFINITION_ID:
+            raise APIError("Agent A runtime binding does not reference the expected GLM definition")
 
         print("===== R2.2 ACCEPTANCE PREFLIGHT =====")
         print(f"Workspace: {WORKSPACE_ID} (hybrid)")
