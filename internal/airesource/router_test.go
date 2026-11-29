@@ -3,6 +3,7 @@ package airesource
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -84,6 +85,44 @@ func addRouterTestModel(t *testing.T, service *Service, modelID, modelKey string
 		}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestRouterRejectsOutputAboveConfiguredModelLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("upstream must not be called when request exceeds the configured model limit")
+	}))
+	defer server.Close()
+
+	service, _ := newRouterTestEnvironment(t)
+	addRouterTestModel(t, service, "limited-model", "limited-model-key", []struct {
+		id string
+		url string
+		priority int
+		credentialID string
+		key string
+	}{{
+		id: "limited-endpoint", url: server.URL + "/v1", priority: 1,
+		credentialID: "limited-credential", key: "test-secret",
+	}})
+	model, err := service.GetModelByID(context.Background(), "limited-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.MaxOutputTokens = 16
+	if err := service.UpdateModel(context.Background(), model); err != nil {
+		t.Fatal(err)
+	}
+	router, err := NewRouter(service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = router.Generate(context.Background(), GenerateRequest{
+		Model: "limited-model-key", MaxTokens: 17,
+		Messages: []Message{{Role: "user", Content: "hello"}},
+	})
+	if !errors.Is(err, ErrOutputTokenLimitExceeded) {
+		t.Fatalf("expected output limit error, got %v", err)
 	}
 }
 
