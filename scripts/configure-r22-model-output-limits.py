@@ -58,6 +58,12 @@ def find_model(items, model_id):
         raise APIError(f"expected exactly one model with id {model_id}; found {len(matches)}")
     return matches[0]
 
+def find_model_by_key(items, model_key):
+    matches = [item for item in items if item.get("model_key") == model_key]
+    if len(matches) != 1:
+        raise APIError(f"expected exactly one AI Resource model with key {model_key}; found {len(matches)}")
+    return matches[0]
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -89,9 +95,7 @@ def main() -> int:
             raise APIError("the GLM model identity does not match the expected provider/model")
 
         resource_catalog = request_json(args.base_url, token, "GET", "/api/v1/resources/models")
-        dynamic = find_model(resource_catalog.get("data", []), AI_RESOURCE_MODEL_ID)
-        if dynamic.get("model_key") != AI_RESOURCE_MODEL_KEY:
-            raise APIError("the DeepSeek AI Resource model key does not match the expected model")
+        dynamic = find_model_by_key(resource_catalog.get("data", []), AI_RESOURCE_MODEL_KEY)
 
         legacy_payload = {
             "id": legacy["id"],
@@ -115,7 +119,7 @@ def main() -> int:
         print("===== MODEL OUTPUT LIMIT PLAN =====")
         print(f"GLM legacy model: {legacy['id']}")
         print(f"  current={legacy.get('max_output_tokens', 0)} target={args.max_output_tokens}")
-        print(f"DeepSeek AI Resource model: {dynamic['id']}")
+        print(f"DeepSeek AI Resource model: {dynamic['id']} (key={dynamic['model_key']})")
         print(f"  current={dynamic.get('max_output_tokens', 0)} target={args.max_output_tokens}")
         print("Meaning: operator-configured AgentMesh output cap; not a claim about vendor hard limits.")
 
@@ -130,14 +134,14 @@ def main() -> int:
         )
         request_json(
             args.base_url, token, "PUT",
-            "/api/v1/resources/models/" + quote(AI_RESOURCE_MODEL_ID, safe=""),
+            "/api/v1/resources/models/" + quote(dynamic["id"], safe=""),
             dynamic_payload,
         )
 
         verified_catalog = request_json(args.base_url, token, "GET", "/api/v1/models")
         verified_legacy = find_model(verified_catalog.get("data", []), LEGACY_MODEL_ID)
         verified_resources = request_json(args.base_url, token, "GET", "/api/v1/resources/models")
-        verified_dynamic = find_model(verified_resources.get("data", []), AI_RESOURCE_MODEL_ID)
+        verified_dynamic = find_model_by_key(verified_resources.get("data", []), AI_RESOURCE_MODEL_KEY)
         if verified_legacy.get("max_output_tokens") != args.max_output_tokens:
             raise APIError("GLM output limit did not persist as requested")
         if verified_dynamic.get("max_output_tokens") != args.max_output_tokens:
