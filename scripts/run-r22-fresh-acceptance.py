@@ -27,20 +27,23 @@ AGENT_B_ID = "7e8a3f5d1fe8abd6ad907ab889a978c0"
 
 GLM_MODEL_ID = "p5-live-model-1795097643-ed6879"
 DEEPSEEK_MODEL_ID = "ai-resource-compat-deepseek-v41-flash"
+AGENT_A_DEFINITION_ID = "p5-live-agent-1795097643-ed6879"
 
-TASK_KEY = "p8-r22-webhook-idempotency-acceptance-system-prompt-20261129"
-TASK_TITLE = "R2.2 Acceptance: Webhook Idempotency Explanation"
-TASK_DESCRIPTION = """Explain webhook delivery idempotency for a production HTTP service.
+TASK_KEY = "p8-r22-webhook-idempotency-acceptance-4096-v2-20261129"
+TASK_TITLE = "R2.2 Acceptance v2: Complete Webhook Idempotency Explanation"
+TASK_DESCRIPTION = """Explain webhook delivery idempotency for a production Go HTTP API service.
+
+Produce a complete, self-contained engineering explanation. Address every numbered acceptance criterion below in its own clearly labeled section. Do not stop after the early sections; reserve enough output budget to finish all six sections and the final checklist. Target roughly 1,800-2,200 words, but prioritize completeness and correctness over length.
 
 Acceptance criteria:
-1. Explain why webhook providers may deliver the same event more than once.
-2. Explain how an idempotency key is selected, validated, and stored with a database uniqueness constraint.
-3. Explain the transaction boundary between recording the key and applying business effects, including how to avoid a duplicate side effect after a crash.
-4. Explain safe retry behavior, concurrent duplicate requests, response codes, and key-retention/expiry trade-offs.
-5. Distinguish practical idempotent processing from a guarantee of exactly-once delivery.
-6. Include one concise request/processing example and identify common implementation mistakes.
+1. Explain why webhook providers may deliver the same event more than once, including lost responses, timeouts, retries, and concurrent deliveries.
+2. Explain how to select, scope, validate, and persist an idempotency key. Include a database schema or SQL example using a unique/primary-key constraint, and explain why SELECT-then-INSERT is unsafe.
+3. Explain transaction boundaries for database-local side effects and external side effects. Analyze crashes before commit, after commit but before HTTP response, and between an external side effect and recording success. Explain leases/recovery and the outbox/inbox pattern where appropriate.
+4. Explain concurrent duplicate handling, retry policy, HTTP response codes, and retention/TTL trade-offs. Include behavior for succeeded, processing/in-flight, failed, and stale claims.
+5. Explicitly distinguish idempotent processing from exactly-once delivery. Explain the practical guarantee and its limits across distributed systems.
+6. Include one concise end-to-end Go HTTP handler/processing example (or clearly executable-quality pseudocode) and identify at least five common implementation mistakes.
 
-Return a clear, technically accurate explanation for a Go HTTP API engineer. Do not claim to have executed tests or inspected a real service. This is an explanation task, not a request to modify source code."""
+Finish with a short checklist that maps all six criteria to the sections you completed. Do not claim to have executed tests or inspected a real service. Do not omit sections to save space. This is an explanation task, not a request to modify source code."""
 
 
 class APIError(RuntimeError):
@@ -110,8 +113,15 @@ def main() -> int:
         glm = find_one(models, GLM_MODEL_ID, "GLM legacy model")
         if glm.get("source") != "provider" or glm.get("name") != "glm-5.3-flash":
             raise APIError("GLM model identity does not match the expected Agent A model")
-        if int(glm.get("max_output_tokens") or 0) < 2048:
-            raise APIError("GLM model output cap is below 2048; run configure-r22-model-output-limits.py --apply")
+        if int(glm.get("max_output_tokens") or 0) < 4096:
+            raise APIError("GLM model output cap is below 4096; run configure-r22-model-output-limits.py --apply")
+
+        definition = request_json(
+            args.base_url, token, "GET",
+            "/api/v1/agent-definitions/" + quote(AGENT_A_DEFINITION_ID, safe=""),
+        )
+        if definition.get("model_id") != GLM_MODEL_ID or int(definition.get("max_output_tokens") or 0) < 4096:
+            raise APIError("Agent A definition must be bound to the expected GLM model with max_output_tokens >= 4096")
 
         resources = request_json(args.base_url, token, "GET", "/api/v1/resources/models").get("data", [])
         deepseek = find_model_by_key(resources, "deepseek-v4.1-flash", "DeepSeek AI Resource model")
@@ -146,10 +156,12 @@ def main() -> int:
 
         print("===== R2.2 ACCEPTANCE PREFLIGHT =====")
         print(f"Workspace: {WORKSPACE_ID} (hybrid)")
-        print(f"Agent A: {AGENT_A_ID} (GLM cap={glm.get('max_output_tokens')})")
+        print(f"Agent A: {AGENT_A_ID} (GLM model cap={glm.get('max_output_tokens')}, definition cap={definition.get('max_output_tokens')})")
         print(f"Agent B: {AGENT_B_ID} (DeepSeek cap={deepseek.get('max_output_tokens')})")
         print(f"Task idempotency key: {TASK_KEY}")
         print("The exhausted historical Assignment will not be retried.")
+        print("Agent A budget is 4096; evaluator request budget remains 1024.")
+        print("The acceptance Task uses a new idempotency key.")
         if not args.execute:
             print("DRY RUN: no Task or Assignment created. Re-run with --execute to start a fresh acceptance.")
             return 0
